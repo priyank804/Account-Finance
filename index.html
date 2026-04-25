@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Account Calculator</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body {
+    font-family: Arial, sans-serif;
+    background: #f5f7fb;
+    margin: 0;
+    padding: 20px;
+}
+
+.container {
+    max-width: 420px;
+    margin: auto;
+    background: white;
+    padding: 20px;
+    border-radius: 12px;
+    box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+}
+
+h2 {
+    text-align: center;
+}
+
+label {
+    font-weight: bold;
+    display: block;
+    margin-top: 10px;
+}
+
+input {
+    width: 100%;
+    padding: 10px;
+    margin: 5px 0 10px;
+    border-radius: 8px;
+    border: 1px solid #ccc;
+}
+
+button {
+    width: 100%;
+    padding: 12px;
+    margin-top: 8px;
+    background: #4CAF50;
+    color: white;
+    border: none;
+    border-radius: 10px;
+    font-size: 16px;
+}
+
+.clear-btn {
+    background: red;
+}
+
+.result {
+    margin-top: 15px;
+    font-size: 18px;
+    text-align: center;
+    font-weight: bold;
+}
+
+.section {
+    margin-top: 15px;
+    padding-top: 10px;
+    border-top: 1px solid #eee;
+}
+
+canvas {
+    margin-top: 20px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+    <h2>Account Calculator</h2>
+
+    <label>Slice Balance</label>
+    <input type="number" id="slice_balance">
+
+    <label>Slice Interest</label>
+    <input type="number" id="slice_interest">
+
+    <label>Amazon Pay</label>
+    <input type="number" id="amazon">
+
+    <label>SBI Account</label>
+    <input type="number" id="sbi">
+
+    <label>Cash</label>
+    <input type="number" id="cash">
+
+    <div class="section">
+        <b>Miscellaneous Mode</b><br>
+        <input type="radio" name="mode" value="total"> Total
+        <input type="radio" name="mode" value="breakdown"> Breakdown
+    </div>
+
+    <div id="totalBox">
+        <label>Total Miscellaneous</label>
+        <input type="number" id="misc_total">
+    </div>
+
+    <div id="breakdownBox" style="display:none;">
+        <label>Account 9k Fund</label>
+        <input type="number" id="acc9k">
+
+        <label>3600 Recharge Fund</label>
+        <input type="number" id="recharge">
+
+        <label>D</label>
+        <input type="number" id="d">
+
+        <label>Credit Card Bill A</label>
+        <input type="number" id="cca">
+
+        <label>Credit Card Bill B</label>
+        <input type="number" id="ccb">
+
+        <label>21k Jama</label>
+        <input type="number" id="jama">
+    </div>
+
+    <button onclick="calculate()">Calculate</button>
+    <button class="clear-btn" onclick="clearHistory()">Clear History</button>
+
+    <div class="result" id="result"></div>
+
+    <canvas id="chart"></canvas>
+</div>
+
+<script>
+
+// Safe number parser (fixes precision issues)
+function getValue(id) {
+    let val = document.getElementById(id).value;
+    if (val === "" || isNaN(val)) return 0;
+    return Number(val);
+}
+
+// Load saved data
+window.onload = function() {
+    document.querySelectorAll("input").forEach(input => {
+        let saved = localStorage.getItem(input.id);
+        if (saved !== null) input.value = saved;
+    });
+
+    let mode = localStorage.getItem("mode") || "total";
+    document.querySelector(`input[value="${mode}"]`).checked = true;
+    toggleMode();
+
+    drawChart();
+};
+
+// Save inputs
+document.querySelectorAll("input").forEach(input => {
+    input.addEventListener("input", () => {
+        localStorage.setItem(input.id, input.value);
+    });
+});
+
+// Mode toggle
+document.querySelectorAll('input[name="mode"]').forEach(radio => {
+    radio.addEventListener("change", function() {
+        localStorage.setItem("mode", this.value);
+        toggleMode();
+    });
+});
+
+function toggleMode() {
+    let mode = localStorage.getItem("mode") || "total";
+
+    if (mode === "total") {
+        totalBox.style.display = "block";
+        breakdownBox.style.display = "none";
+    } else {
+        totalBox.style.display = "none";
+        breakdownBox.style.display = "block";
+    }
+}
+
+function calculate() {
+    let slice_balance = getValue("slice_balance");
+    let slice_interest = getValue("slice_interest");
+    let amazon = getValue("amazon");
+    let sbi = getValue("sbi");
+    let cash = getValue("cash");
+
+    let croma = 1000;
+    let other = 58000;
+
+    let mode = localStorage.getItem("mode") || "total";
+
+    let misc = 0;
+
+    if (mode === "total") {
+        misc = getValue("misc_total");
+    } else {
+        misc = getValue("acc9k") +
+               getValue("recharge") +
+               getValue("d") +
+               (getValue("cca") - getValue("ccb")) +
+               getValue("jama");
+    }
+
+    let result = (slice_balance - slice_interest)
+                + amazon + sbi + cash
+                + croma - other - misc;
+
+    // Fix floating precision properly
+    result = Number(result.toFixed(2));
+
+    let resultText = document.getElementById("result");
+
+    if (result >= 0) {
+        resultText.innerHTML = "PROFIT: ₹" + result;
+        resultText.style.color = "green";
+    } else {
+        resultText.innerHTML = "LOSS: ₹" + Math.abs(result);
+        resultText.style.color = "red";
+    }
+
+    saveHistory(result);
+    drawChart();
+}
+
+// Save history
+function saveHistory(value) {
+    let history = JSON.parse(localStorage.getItem("history")) || [];
+
+    let today = new Date().toLocaleDateString();
+
+    history.push({ date: today, value: value });
+
+    localStorage.setItem("history", JSON.stringify(history));
+}
+
+// Draw chart
+let chart;
+
+function drawChart() {
+    let history = JSON.parse(localStorage.getItem("history")) || [];
+
+    let labels = history.map(item => item.date);
+    let data = history.map(item => item.value);
+
+    if (chart) chart.destroy();
+
+    let ctx = document.getElementById("chart").getContext("2d");
+
+    chart = new Chart(ctx, {
+        type: "line",
+        data: {
+            labels: labels,
+            datasets: [{
+                label: "Profit / Loss",
+                data: data,
+                fill: false,
+                tension: 0.3
+            }]
+        }
+    });
+}
+
+// Clear history
+function clearHistory() {
+    localStorage.removeItem("history");
+    drawChart();
+}
+
+</script>
+
+</body>
+</html>
